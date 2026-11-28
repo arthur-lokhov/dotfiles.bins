@@ -15,6 +15,12 @@ Following GNU Stow package layout, files are automatically symlinked into `~/.lo
 
 ## Included Tools
 
+### `macos-defaults`
+
+Applies a minimal macOS configuration baseline for software development (system preferences, window management, Spaces, keyboard behavior, Finder, Dock, and Application Firewall), along with an idempotent configuration audit.
+
+---
+
 ### `newsboat-cve-feed`
 
 An extensible RSS adapter designed for [Newsboat](https://newsboat.org/) `exec:` feeds. It fetches JSON vulnerability data from authoritative sources and NVD, processes them, and outputs valid RSS 2.0 feeds.

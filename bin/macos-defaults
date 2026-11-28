@@ -1,0 +1,391 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# macOS DEVELOPER DEFAULTS
+#
+# Applies a minimal macOS configuration baseline for software development.
+#
+# Scope:
+#   - System preferences and appearance
+#   - Window management and Spaces
+#   - Keyboard behavior
+#   - Desktop, Finder and Dock
+#   - Application Firewall
+#
+# Design principles:
+#   - Explicit preferences only; no unnecessary system modifications.
+#   - Idempotent configuration: safe to execute more than once.
+#   - Security checks report system state without changing security settings.
+#   - Some changes require restarting affected services or rebooting macOS.
+#
+# Platform: macOS
+# ==============================================================================
+
+set -euo pipefail
+
+
+# ==============================================================================
+# PLATFORM VALIDATION
+# ==============================================================================
+
+if [[ "$(uname -s)" != "Darwin" ]]; then
+    printf 'macOS Developer Defaults: unsupported platform (%s).\n' \
+        "$(uname -s)" >&2
+    exit 0
+fi
+
+
+# ==============================================================================
+# SYSTEM
+# ==============================================================================
+
+# Enable keyboard navigation through all controls.
+defaults write -g AppleKeyboardUIMode -int 2
+
+# Expand Save dialogs by default.
+defaults write -g NSNavPanelExpandedStateForSaveMode -int 1
+defaults write -g NSNavPanelExpandedStateForSaveMode2 -int 1
+
+# Expand Print dialogs by default.
+defaults write -g PMPrintingExpandedStateForPrint -int 1
+
+
+# ==============================================================================
+# WINDOW MANAGEMENT
+# ==============================================================================
+
+# Disable Stage Manager.
+defaults write com.apple.WindowManager GloballyEnabled -bool false
+
+# Disable automatic window tiling when dragging windows to screen edges.
+defaults write com.apple.WindowManager EnableTilingByEdgeDrag -bool false
+
+# Disable window filling when dragging windows to the top edge.
+defaults write com.apple.WindowManager EnableTopTilingByEdgeDrag -bool false
+
+# Disable window tiling using the Option key.
+defaults write com.apple.WindowManager EnableTilingOptionAccelerator -bool false
+
+# Keep independent Spaces on each display.
+# Fullscreen applications must not span across multiple displays.
+defaults write com.apple.spaces spans-displays -bool false
+
+# Disable automatic rearrangement of Spaces based on recent usage.
+defaults write com.apple.dock mru-spaces -bool false
+
+
+# ==============================================================================
+# APPEARANCE
+# ==============================================================================
+
+# Always use Dark Mode.
+defaults write -g AppleInterfaceStyle -string Dark
+
+# Disable automatic Light/Dark appearance switching.
+defaults write -g AppleInterfaceStyleSwitchesAutomatically -bool false
+
+
+# ==============================================================================
+# KEYBOARD
+# ==============================================================================
+
+# Configure the fastest available keyboard repeat rate.
+defaults write -g KeyRepeat -int 1
+
+# Reduce the delay before keyboard repeat starts.
+defaults write -g InitialKeyRepeat -int 10
+
+# Disable the accent selection popup on long key press.
+defaults write -g ApplePressAndHoldEnabled -bool false
+
+# Disable automatic spelling correction.
+defaults write -g NSAutomaticSpellingCorrectionEnabled -bool false
+
+# Disable automatic capitalization.
+defaults write -g NSAutomaticCapitalizationEnabled -bool false
+
+# Disable automatic period substitution.
+defaults write -g NSAutomaticPeriodSubstitutionEnabled -bool false
+
+# Disable smart quotation marks.
+defaults write -g NSAutomaticQuoteSubstitutionEnabled -bool false
+
+# Disable smart dashes.
+defaults write -g NSAutomaticDashSubstitutionEnabled -bool false
+
+
+# ==============================================================================
+# DESKTOP
+# ==============================================================================
+
+# Hide desktop icons, files and folders.
+defaults write com.apple.finder CreateDesktop -bool false
+
+
+# ==============================================================================
+# FINDER
+# ==============================================================================
+
+# Always display file extensions.
+defaults write -g AppleShowAllExtensions -bool true
+
+# Use List view as the default Finder view.
+defaults write com.apple.finder FXPreferredViewStyle -string Nlsv
+
+# Display folders before files when sorting.
+defaults write com.apple.finder _FXSortFoldersFirst -bool true
+
+# Display the current directory path in Finder.
+defaults write com.apple.finder ShowPathbar -bool true
+
+# Search the current folder by default.
+defaults write com.apple.finder FXDefaultSearchScope -string SCcf
+
+
+# ==============================================================================
+# FILESYSTEM
+# ==============================================================================
+
+# Disable .DS_Store creation on network volumes.
+defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true
+
+# Disable .DS_Store creation on USB volumes.
+defaults write com.apple.desktopservices DSDontWriteUSBStores -bool true
+
+
+# ==============================================================================
+# DOCK
+# ==============================================================================
+
+# Position the Dock on the right side of the screen.
+defaults write com.apple.dock orientation -string right
+
+# Use compact Dock icons.
+defaults write com.apple.dock tilesize -int 32
+
+# Enable icon magnification on hover.
+defaults write com.apple.dock magnification -bool true
+
+# Configure the magnified icon size.
+defaults write com.apple.dock largesize -int 64
+
+# Automatically hide and show the Dock.
+defaults write com.apple.dock autohide -bool true
+
+# Reduce the delay before the Dock appears.
+defaults write com.apple.dock autohide-delay -float 0.2
+
+# Use the Genie animation when minimizing windows.
+defaults write com.apple.dock mineffect -string genie
+
+# Enable application launch animations.
+defaults write com.apple.dock launchanim -bool true
+
+
+# ==============================================================================
+# SECURITY
+# ==============================================================================
+
+# Enable the macOS Application Firewall.
+sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate on
+
+# Enable Firewall Stealth Mode.
+sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setstealthmode on
+
+# Allow signed Apple applications.
+sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setallowsigned on
+
+# Allow signed downloaded applications.
+sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setallowsignedapp on
+
+
+# ==============================================================================
+# APPLY CHANGES
+# ==============================================================================
+
+# Restart services that may cache the modified preferences.
+killall cfprefsd 2>/dev/null || true
+killall Finder 2>/dev/null || true
+killall Dock 2>/dev/null || true
+killall SystemUIServer 2>/dev/null || true
+
+printf '\n'
+printf 'macOS Developer Defaults applied.\n'
+printf 'A system reboot is recommended.\n'
+
+
+# ==============================================================================
+# CONFIGURATION AUDIT
+#
+# Read-only verification of selected preferences and security features.
+#
+# Status:
+#   OK              Expected state detected.
+#   ACTION REQUIRED State differs from the expected configuration.
+#   UNKNOWN         Unable to determine the current state.
+#
+# Some settings require manual verification in System Settings.
+# ==============================================================================
+
+CHECK_OK=0
+CHECK_FAILED=0
+CHECK_UNKNOWN=0
+
+
+# ------------------------------------------------------------------------------
+# Boolean Preference Check
+# ------------------------------------------------------------------------------
+
+check_bool() {
+    local domain="$1"
+    local key="$2"
+    local expected="$3"
+    local description="$4"
+    local actual
+
+    if ! actual=$(defaults read "$domain" "$key" 2>/dev/null); then
+        printf '[ACTION REQUIRED] %s (not configured)\n' "$description"
+        CHECK_FAILED=$((CHECK_FAILED + 1))
+        return
+    fi
+
+    # Normalize macOS Boolean representations.
+    case "$actual" in
+        0|false|NO)
+            actual=false
+            ;;
+        1|true|YES)
+            actual=true
+            ;;
+    esac
+
+    if [[ "$actual" == "$expected" ]]; then
+        printf '[OK] %s\n' "$description"
+        CHECK_OK=$((CHECK_OK + 1))
+    else
+        printf '[ACTION REQUIRED] %s (current: %s, expected: %s)\n' \
+            "$description" "$actual" "$expected"
+        CHECK_FAILED=$((CHECK_FAILED + 1))
+    fi
+}
+
+
+# ------------------------------------------------------------------------------
+# Command Output Check
+# ------------------------------------------------------------------------------
+
+check_command() {
+    local description="$1"
+    local pattern="$2"
+    shift 2
+
+    local output
+
+    if ! output=$("$@" 2>&1); then
+        printf '[UNKNOWN] %s\n' "$description"
+        CHECK_UNKNOWN=$((CHECK_UNKNOWN + 1))
+        return
+    fi
+
+    if grep -Eiq "$pattern" <<< "$output"; then
+        printf '[OK] %s\n' "$description"
+        CHECK_OK=$((CHECK_OK + 1))
+    else
+        printf '[ACTION REQUIRED] %s\n' "$description"
+        printf '    %s\n' "$output"
+        CHECK_FAILED=$((CHECK_FAILED + 1))
+    fi
+}
+
+
+# ==============================================================================
+# MANUAL SETTINGS CHECK
+# ==============================================================================
+
+printf '\n'
+printf '========================================\n'
+printf ' Manual Settings Check\n'
+printf '========================================\n'
+
+
+# ------------------------------------------------------------------------------
+# Mission Control
+# ------------------------------------------------------------------------------
+
+printf '\nMission Control\n'
+
+# Separate Spaces must also be verified in System Settings.
+printf '[MANUAL] Displays have separate Spaces — verify in System Settings\n'
+
+check_bool com.apple.dock mru-spaces false \
+    "Automatically rearrange Spaces: OFF"
+
+
+# ------------------------------------------------------------------------------
+# Desktop
+# ------------------------------------------------------------------------------
+
+printf '\nDesktop\n'
+
+check_bool com.apple.finder CreateDesktop false \
+    "Desktop icons and files hidden"
+
+
+# ------------------------------------------------------------------------------
+# Security
+# ------------------------------------------------------------------------------
+
+printf '\nSecurity\n'
+
+# Verify macOS Application Firewall state.
+check_command \
+    "Application Firewall enabled" \
+    'firewall is enabled|state[[:space:]]*=[[:space:]]*1' \
+    /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate
+
+# Verify Firewall Stealth Mode.
+check_command \
+    "Firewall Stealth Mode enabled" \
+    'stealth mode is on' \
+    /usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode
+
+# Verify FileVault disk encryption.
+check_command \
+    "FileVault enabled" \
+    'filevault is on' \
+    fdesetup status
+
+# Verify Gatekeeper application assessments.
+check_command \
+    "Gatekeeper assessments enabled" \
+    'assessments enabled' \
+    spctl --status
+
+# Verify System Integrity Protection.
+check_command \
+    "System Integrity Protection enabled" \
+    'status:[[:space:]]*enabled' \
+    csrutil status
+
+
+# ==============================================================================
+# AUDIT SUMMARY
+# ==============================================================================
+
+printf '\n'
+printf '========================================\n'
+printf ' Summary\n'
+printf '========================================\n'
+
+printf 'OK:              %s\n' "$CHECK_OK"
+printf 'Action required: %s\n' "$CHECK_FAILED"
+printf 'Unknown:         %s\n' "$CHECK_UNKNOWN"
+
+if (( CHECK_FAILED == 0 && CHECK_UNKNOWN == 0 )); then
+    printf '\nAll checks passed.\n'
+elif (( CHECK_FAILED == 0 )); then
+    printf '\nNo known issues. Some settings require manual verification.\n'
+else
+    printf '\nSome settings require attention.\n'
+fi
+
+printf '========================================\n'
