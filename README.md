@@ -21,6 +21,18 @@ Applies a minimal macOS configuration baseline for software development (system 
 
 ---
 
+### `install-devops-prompt`
+
+Downloads a Zsh prompt file from a GitHub repository, validates its syntax, and installs a managed source block into `~/.zshrc`. Re-running updates the prompt without adding duplicate source lines.
+
+Defaults to `arthur-lokhov/dotfiles.core` on `main`, file `config/zsh/prompts.zsh` (served from `raw.githubusercontent.com`).
+
+Override via arguments or environment:
+- `PROMPT_REPO`, `PROMPT_BRANCH`, `PROMPT_FILE`
+- `PROMPT_RAW_URL` — complete raw-file URL
+- `PROMPT_CONFIG_DIR` — install directory (default: `~/.config/zsh`)
+- `PROMPT_ZSHRC` — zsh startup file (default: `~/.zshrc`)
+
 ### `newsboat-cve-feed`
 
 An extensible RSS adapter designed for [Newsboat](https://newsboat.org/) `exec:` feeds. It fetches JSON vulnerability data from authoritative sources and NVD, processes them, and outputs valid RSS 2.0 feeds.

@@ -1,0 +1,61 @@
+.TH INSTALL-DEVOPS-PROMPT 1 "November 2024" "1.0" "User Commands"
+.SH NAME
+install-devops-prompt \- Download a Zsh prompt from GitHub and install a managed source block into ~/.zshrc
+.SH SYNOPSIS
+.B install-devops-prompt
+[\fIowner/repository\fR]
+[\fIbranch\fR]
+.SH DESCRIPTION
+.B install-devops-prompt
+downloads a Zsh prompt file from a GitHub repository (via raw.githubusercontent.com), validates its syntax with \fIzsh -n\fR, installs it into the XDG config directory, and inserts (or replaces) a managed source block in \fI~/.zshrc\fR so the prompt is loaded on every Zsh session.
+
+Re-running the script updates the prompt without adding duplicate source lines: the existing managed block is removed before the new one is inserted, and all unrelated \fI.zshrc\fR content is preserved.
+.SH OPTIONS
+.TP
+\fIowner/repository\fR
+GitHub repository in \fIowner/repository\fR form. Defaults to the value of \fBPROMPT_REPO\fR, or \fBarthur-lokhov/dotfiles.core\fR if unset.
+.TP
+\fIbranch\fR
+Branch name. Defaults to the value of \fBPROMPT_BRANCH\fR, or \fBmain\fR if unset.
+.SH ENVIRONMENT
+.TP
+\fBPROMPT_REPO\fR
+GitHub repository in \fIowner/repository\fR form (default: \fBarthur-lokhov/dotfiles.core\fR).
+.TP
+\fBPROMPT_BRANCH\fR
+Branch name (default: \fBmain\fR).
+.TP
+\fBPROMPT_FILE\fR
+File path inside the repository (default: \fBconfig/zsh/prompts.zsh\fR).
+.TP
+\fBPROMPT_RAW_URL\fR
+Optional complete raw-file URL; overrides repository, branch, and file values.
+.TP
+\fBPROMPT_CONFIG_DIR\fR
+Install directory for the downloaded prompt (default: XDG config dir or \fB~/.config/zsh\fR).
+.TP
+\fBPROMPT_ZSHRC\fR
+Zsh startup file to edit (default: \fB$HOME/.zshrc\fR).
+.SH EXAMPLES
+Install the default DevOps prompt:
+.IP
+\fBinstall-devops-prompt\fR
+.br
+Install from a specific repository and branch:
+.IP
+\fBinstall-devops-prompt my-user/dotfiles develop\fR
+.br
+Use a complete raw-file URL:
+.IP
+\fBPROMPT_RAW_URL=https://raw.githubusercontent.com/arthur-lokhov/dotfiles.core/main/config/zsh/prompts.zsh install-devops-prompt\fR
+.SH FILES
+.TP
+\fB$XDG_CONFIG_HOME/zsh/prompt.zsh\fR
+Downloaded prompt file (managed by this script).
+.TP
+\fB~/.zshrc\fR
+Zsh startup file; receives a managed source block between the markers \fB# >>> devops-prompt managed block >>>\fR and \fB# <<< devops-prompt managed block <<<\fR.
+.SH EXIT STATUS
+Exits 0 on success. Non-zero on missing dependencies, invalid arguments, failed download, empty prompt, or Zsh syntax error in the downloaded file.
+.SH AUTHOR
+Personal dotfiles & bins repository.

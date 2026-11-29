@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+
+set -Eeuo pipefail
+
+# Download prompt.zsh from a GitHub repository and install a managed source
+# block into ~/.zshrc. Re-running this script updates the prompt without adding
+# duplicate source lines.
+
+readonly SCRIPT_NAME="${0##*/}"
+readonly START_MARKER="# >>> devops-prompt managed block >>>"
+readonly END_MARKER="# <<< devops-prompt managed block <<<"
+
+# Defaults point to the canonical DevOps prompt repository.
+readonly DEFAULT_REPO="${PROMPT_REPO:-arthur-lokhov/dotfiles.core}"
+readonly DEFAULT_BRANCH="${PROMPT_BRANCH:-main}"
+readonly DEFAULT_FILE="${PROMPT_FILE:-config/zsh/prompts.zsh}"
+
+fail() {
+  printf 'error: %s\n' "$*" >&2
+  exit 1
+}
+
+usage() {
+  cat <<USAGE
+Usage:
+  $SCRIPT_NAME [owner/repository] [branch]
+
+Environment overrides:
+  PROMPT_REPO       GitHub repository in owner/repository form
+                    (default: ${DEFAULT_REPO})
+  PROMPT_BRANCH     Branch name (default: main)
+  PROMPT_FILE       File path inside the repository
+                    (default: config/zsh/prompts.zsh)
+  PROMPT_RAW_URL    Optional complete raw-file URL; overrides repository values
+  PROMPT_CONFIG_DIR Install directory (default: XDG config dir or ~/.config/zsh)
+  PROMPT_ZSHRC      Zsh startup file (default: \$HOME/.zshrc)
+
+Examples:
+  $SCRIPT_NAME
+  $SCRIPT_NAME my-user/dotfiles
+  $SCRIPT_NAME my-user/dotfiles develop
+  PROMPT_RAW_URL=https://raw.githubusercontent.com/arthur-lokhov/dotfiles.core/main/config/zsh/prompts.zsh $SCRIPT_NAME
+USAGE
+}
+
+command -v curl >/dev/null 2>&1 || fail "curl is required"
+command -v zsh >/dev/null 2>&1 || fail "zsh is required to validate prompt.zsh"
+command -v awk >/dev/null 2>&1 || fail "awk is required"
+
+HOME_DIR="${HOME:?HOME is not set}"
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME_DIR/.config}"
+CONFIG_HOME="${CONFIG_HOME%/}"
+CONFIG_DIR="${PROMPT_CONFIG_DIR:-$CONFIG_HOME/zsh}"
+ZSHRC="${PROMPT_ZSHRC:-$HOME_DIR/.zshrc}"
+PROMPT_DEST="$CONFIG_DIR/prompt.zsh"
+BRANCH="${2:-${DEFAULT_BRANCH}}"
+FILE_PATH="${PROMPT_FILE:-${DEFAULT_FILE}}"
+REPO="${1:-${DEFAULT_REPO}}"
+RAW_URL="${PROMPT_RAW_URL:-}"
+
+if [[ -z "$RAW_URL" ]]; then
+  [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail "invalid repository: $REPO"
+  [[ "$BRANCH" != *$'\n'* && "$FILE_PATH" != /* ]] || fail "invalid branch or file path"
+  RAW_URL="https://raw.githubusercontent.com/$REPO/$BRANCH/$FILE_PATH"
+fi
+[[ "$RAW_URL" == https://* ]] || fail "PROMPT_RAW_URL must use HTTPS"
+
+mkdir -p "$CONFIG_DIR" "$(dirname "$ZSHRC")"
+
+PROMPT_TMP="$(mktemp "$CONFIG_DIR/.prompt.zsh.XXXXXX")"
+ZSHRC_TMP="$(mktemp "$(dirname "$ZSHRC")/.zshrc.XXXXXX")"
+FILTERED_TMP="$(mktemp "$(dirname "$ZSHRC")/.zshrc.filtered.XXXXXX")"
+cleanup() {
+  rm -f "$PROMPT_TMP" "$ZSHRC_TMP" "$FILTERED_TMP"
+}
+trap cleanup EXIT
+
+printf 'Downloading prompt from %s\n' "$RAW_URL"
+curl --fail --location --silent --show-error \
+  --retry 3 --connect-timeout 10 \
+  "$RAW_URL" -o "$PROMPT_TMP"
+
+[[ -s "$PROMPT_TMP" ]] || fail "downloaded prompt is empty"
+zsh -n "$PROMPT_TMP" || fail "downloaded prompt has a Zsh syntax error; existing installation was not changed"
+
+# Keep a timestamped backup of the current prompt before replacing it.
+if [[ -f "$PROMPT_DEST" ]]; then
+  backup="$PROMPT_DEST.bak.$(date '+%Y%m%d-%H%M%S').$$"
+  cp -p "$PROMPT_DEST" "$backup"
+  printf 'Backup created: %s\n' "$backup"
+fi
+mv -f "$PROMPT_TMP" "$PROMPT_DEST"
+chmod 0644 "$PROMPT_DEST"
+
+# Preserve all unrelated .zshrc content and replace only our own managed block.
+if [[ -f "$ZSHRC" ]]; then
+  cp -p "$ZSHRC" "$ZSHRC_TMP"
+  awk -v start="$START_MARKER" -v end="$END_MARKER" '
+    $0 == start { skipping = 1; next }
+    $0 == end   { skipping = 0; next }
+    !skipping   { print }
+  ' "$ZSHRC_TMP" > "$FILTERED_TMP"
+else
+  : > "$FILTERED_TMP"
+fi
+
+{
+  cat "$FILTERED_TMP"
+  printf '\n%s\n' "$START_MARKER"
+  printf '_DEVOPS_PROMPT_INSTALL_DIR=%q\n' "$CONFIG_DIR"
+  printf '[[ -r "$_DEVOPS_PROMPT_INSTALL_DIR/prompt.zsh" ]] && source "$_DEVOPS_PROMPT_INSTALL_DIR/prompt.zsh"\n'
+  printf '%s\n' "$END_MARKER"
+} > "$ZSHRC_TMP"
+
+# Keep the existing .zshrc mode when possible; use a private mode for a new file.
+if [[ -f "$ZSHRC" ]]; then
+  if mode=$(stat -f '%Lp' "$ZSHRC" 2>/dev/null); then
+    chmod "$mode" "$ZSHRC_TMP"
+  elif mode=$(stat -c '%a' "$ZSHRC" 2>/dev/null); then
+    chmod "$mode" "$ZSHRC_TMP"
+  else
+    chmod 0644 "$ZSHRC_TMP"
+  fi
+else
+  chmod 0600 "$ZSHRC_TMP"
+fi
+
+if [[ -f "$ZSHRC" ]]; then
+  backup="$ZSHRC.bak.$(date '+%Y%m%d-%H%M%S').$$"
+  cp -p "$ZSHRC" "$backup"
+  printf 'Backup created: %s\n' "$backup"
+fi
+mv -f "$ZSHRC_TMP" "$ZSHRC"
+
+printf '\nInstalled successfully.\n'
+printf 'Prompt: %s\n' "$PROMPT_DEST"
+printf 'Zshrc:  %s\n' "$ZSHRC"
+printf 'Open a new Zsh session or run: source %q\n' "$ZSHRC"
